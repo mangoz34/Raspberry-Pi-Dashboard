@@ -1,31 +1,25 @@
-import sys
-import os
-import logging
 from datetime import datetime
-from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel,
-                             QFrame, QStackedWidget)
-from PyQt6.QtCore import Qt, QPoint, pyqtSignal
+
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QFont
+from PyQt6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
-# Dynamically add the project root to sys.path
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-if BASE_DIR not in sys.path:
-    sys.path.append(BASE_DIR)
-
-import config
-
-LOG_LEVEL = logging.INFO if getattr(config, 'DEBUG', 0) == 1 else logging.WARNING
-logging.basicConfig(level=LOG_LEVEL, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+from smart_dashboard.backend.weather_client import weather_condition
 
 
 class WeatherTab(QWidget):
-
     swipe_horizontal = pyqtSignal(int)
 
     def __init__(self):
         super().__init__()
-        self.logger = logging.getLogger("WeatherTab")
-        self.swipe_start_pos = QPoint()
+        self.swipe_start_pos = None
         self._setup_ui()
 
     def _get_gradient_by_code(self, code):
@@ -45,33 +39,13 @@ class WeatherTab(QWidget):
         else:
             return "qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #586E8C, stop:1 #3B4D66)"
 
-    def _get_icon_by_code(self, code):
-        if code == 0:
-            return "☀️"
-        elif code in [1, 2, 3]:
-            return "⛅"
-        elif code in [45, 48]:
-            return "☁️"
-        elif code in [51, 53, 55, 56, 57]:
-            return "🌧"
-        elif code in [61, 63, 65, 66, 67]:
-            return "🌧"
-        elif code in [71, 73, 75, 77]:
-            return "❄️"
-        elif code in [80, 81, 82]:
-            return "🌦️C"
-        elif code in [85, 86]:
-            return "❄️"
-        elif code in [95, 96, 99]:
-            return "⛈️D"
-        else:
-            return "☁️"
-
     def _setup_ui(self):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet("WeatherTab { background-color: #121212; border-radius: 20px; } QLabel { background: transparent; }")
+        self.setStyleSheet(
+            "WeatherTab { background-color: #121212; border-radius: 20px; } QLabel { background: transparent; }"
+        )
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(40, 30, 40, 30)
+        main_layout.setContentsMargins(30, 20, 30, 20)
 
         self.card_frame = QFrame()
         self.card_frame.setStyleSheet("""
@@ -81,8 +55,7 @@ class WeatherTab(QWidget):
             }
         """)
         card_layout = QVBoxLayout(self.card_frame)
-        card_layout.setContentsMargins(50, 40, 50, 30)
-
+        card_layout.setContentsMargins(40, 26, 40, 26)
 
         # TOP SECTION: Current Weather Info
         top_layout = QHBoxLayout()
@@ -94,26 +67,35 @@ class WeatherTab(QWidget):
 
         self.details_label = QLabel("--   💧 --%")
         self.details_label.setFont(QFont("Arial", 22, QFont.Weight.Medium))
-        self.details_label.setStyleSheet("color: rgba(255, 255, 255, 0.8); background: transparent;")
+        self.details_label.setStyleSheet(
+            "color: rgba(255, 255, 255, 0.8); background: transparent;"
+        )
 
         left_info_layout.addWidget(self.condition_label)
         left_info_layout.addWidget(self.details_label)
         left_info_layout.addStretch()
 
         right_info_layout = QVBoxLayout()
-        right_info_layout.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
+        right_info_layout.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop
+        )
         right_info_layout.setSpacing(0)
 
         self.current_temp_label = QLabel("--°")
         self.current_temp_label.setFont(QFont("Arial", 60, QFont.Weight.Bold))
         self.current_temp_label.setStyleSheet("color: white; background: transparent;")
-        self.current_temp_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom)
+        self.current_temp_label.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom
+        )
 
         self.high_low_label = QLabel("↑ --°   ↓ --°")
         self.high_low_label.setFont(QFont("Arial", 20, QFont.Weight.Bold))
         self.high_low_label.setStyleSheet(
-            "color: rgba(255, 255, 255, 0.8); background: transparent; padding-right: 12px;")
-        self.high_low_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
+            "color: rgba(255, 255, 255, 0.8); background: transparent; padding-right: 12px;"
+        )
+        self.high_low_label.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop
+        )
 
         right_info_layout.addWidget(self.current_temp_label)
         right_info_layout.addWidget(self.high_low_label)
@@ -126,7 +108,9 @@ class WeatherTab(QWidget):
 
         line = QFrame()
         line.setFrameShape(QFrame.Shape.HLine)
-        line.setStyleSheet("background-color: rgba(255, 255, 255, 0.2); margin-top: 20px; margin-bottom: 20px;")
+        line.setStyleSheet(
+            "background-color: rgba(255, 255, 255, 0.2); margin-top: 20px; margin-bottom: 20px;"
+        )
         line.setFixedHeight(1)
         card_layout.addWidget(line)
 
@@ -190,84 +174,66 @@ class WeatherTab(QWidget):
 
         return col, (lbl_title, lbl_icon, lbl_temp, lbl_sub)
 
-
     # DATA UPDATE LOGIC
+    @staticmethod
+    def _format_value(value, suffix):
+        return f"{value:.0f}{suffix}" if value is not None else f"—{suffix}"
+
+    def _update_forecast(self, columns, rows, hourly):
+        for index, (title, icon, temp, subtext) in enumerate(columns):
+            if index >= len(rows):
+                for label in (title, icon, temp, subtext):
+                    label.setText("—")
+                continue
+
+            date, high, low_or_pop, code = rows[index]
+            stamp = datetime.fromisoformat(date)
+            if hourly:
+                title.setText(stamp.strftime("%H:%M"))
+            else:
+                title.setText("Today" if index == 0 else stamp.strftime("%a"))
+            icon.setText(weather_condition(code)[1])
+            temp.setText(self._format_value(high, "°"))
+            subtext.setText(self._format_value(low_or_pop, "%" if hourly else "°"))
+
     def update_ui(self, weather_data):
-        if "error" in weather_data and weather_data["error"]:
-            self.condition_label.setText("Offline")
+        if weather_data.get("error"):
+            self.condition_label.setText("Weather unavailable")
+            self.details_label.setText(
+                "Offline"
+                if weather_data["error"] == "Offline mode"
+                else "Check connection or location"
+            )
+            self.details_label.setToolTip(weather_data["error"])
+            self.current_temp_label.setText("—°")
+            self.high_low_label.setText("")
+            self._update_forecast(self.hourly_columns, [], hourly=True)
+            self._update_forecast(self.daily_columns, [], hourly=False)
             return
 
-        current_code = weather_data.get("current", {}).get("code", 1)
-        gradient_css = self._get_gradient_by_code(current_code)
-        self.card_frame.setStyleSheet(f"""
-            QFrame {{
-                background: {gradient_css};
-                border-radius: 25px;
-            }}
-        """)
+        self.details_label.setToolTip("")
+        current = weather_data["current"]
+        gradient = self._get_gradient_by_code(current["code"])
+        self.card_frame.setStyleSheet(
+            f"QFrame {{ background: {gradient}; border-radius: 25px; }}"
+        )
+        self.condition_label.setText(weather_data["condition_desc"])
+        humidity = self._format_value(current["humidity"], "%")
+        self.details_label.setText(f"{weather_data['city']}   💧 {humidity}")
+        self.current_temp_label.setText(self._format_value(current["temp"], "°"))
 
-        condition_text = weather_data.get("condition_desc", "Cloudy")
-        city = weather_data.get("city", "Unknown")
-        humidity = weather_data.get("current", {}).get("humidity", "--")
-        temp = weather_data.get("current", {}).get("temp", "--")
+        daily = weather_data["daily"]
+        if daily:
+            high = self._format_value(daily[0][1], "°")
+            low = self._format_value(daily[0][2], "°")
+            self.high_low_label.setText(f"↑ {high}   ↓ {low}")
+        else:
+            self.high_low_label.setText("")
 
-        daily_max = weather_data.get("daily", {}).get("max", ["--"])[0]
-        daily_min = weather_data.get("daily", {}).get("min", ["--"])[0]
-
-        self.condition_label.setText(condition_text)
-        self.details_label.setText(f"{city}   💧 {humidity}%")
-        self.current_temp_label.setText(f"{temp}°")
-
-        if daily_max != "--":
-            self.high_low_label.setText(f"↑ {int(round(daily_max))}°   ↓ {int(round(daily_min))}°")
-
-        hourly_data = weather_data.get("hourly", {})
-        if hourly_data and "time" in hourly_data:
-            times = hourly_data["time"]
-            temps = hourly_data["temp"]
-            pops = hourly_data["pop"]
-            codes = hourly_data["code"]
-
-            now = datetime.now()
-            start_idx = 0
-            for idx, t_str in enumerate(times):
-                if datetime.fromisoformat(t_str) >= now:
-                    start_idx = idx
-                    break
-
-            for i in range(7):
-                idx = start_idx + (i * 3)
-                if idx < len(times):
-                    dt = datetime.fromisoformat(times[idx])
-                    hour_str = dt.strftime("%H")
-
-                    lbl_title, lbl_icon, lbl_temp, lbl_sub = self.hourly_columns[i]
-
-                    lbl_title.setText(hour_str)
-                    lbl_icon.setText(self._get_icon_by_code(codes[idx]))
-                    lbl_temp.setText(f"{int(round(temps[idx]))}°")
-                    lbl_sub.setText(f"{pops[idx]}%")
-
-        daily_data = weather_data.get("daily", {})
-        if daily_data and "time" in daily_data:
-            times = daily_data["time"]
-            max_temps = daily_data["max"]
-            min_temps = daily_data["min"]
-            codes = daily_data["code"]
-
-            for i in range(min(7, len(times))):
-                dt = datetime.fromisoformat(times[i])
-                day_str = dt.strftime("%a")
-
-                if i == 0:
-                    day_str = "Today"
-
-                lbl_title, lbl_icon, lbl_temp, lbl_sub = self.daily_columns[i]
-
-                lbl_title.setText(day_str)
-                lbl_icon.setText(self._get_icon_by_code(codes[i]))
-                lbl_temp.setText(f"{int(round(max_temps[i]))}°")
-                lbl_sub.setText(f"{int(round(min_temps[i]))}°")
+        # The API reports both timestamps in the forecast location's time zone.
+        hourly = [row for row in weather_data["hourly"] if row[0] >= current["time"]]
+        self._update_forecast(self.hourly_columns, hourly[::3], hourly=True)
+        self._update_forecast(self.daily_columns, daily, hourly=False)
 
     # GESTURE CONTROLS
     def wheelEvent(self, event):
@@ -278,12 +244,15 @@ class WeatherTab(QWidget):
             self.stacked_widget.setCurrentIndex(1)
 
     def mousePressEvent(self, event):
-        self.swipe_start_pos = event.pos()
+        self.swipe_start_pos = event.position()
 
     def mouseReleaseEvent(self, event):
-        end_pos = event.pos()
+        if self.swipe_start_pos is None:
+            return
+        end_pos = event.position()
         diff_y = end_pos.y() - self.swipe_start_pos.y()
         diff_x = end_pos.x() - self.swipe_start_pos.x()
+        self.swipe_start_pos = None
 
         if abs(diff_y) > abs(diff_x):
             if diff_y > 50:
@@ -298,36 +267,3 @@ class WeatherTab(QWidget):
 
 
 # --- Unit Test Block ---
-if __name__ == "__main__":
-    from PyQt6.QtWidgets import QApplication
-    from PyQt6.QtCore import QTimer
-    import random
-
-    app = QApplication(sys.path)
-    window = WeatherTab()
-    window.resize(1150, 480)
-    window.show()
-
-    test_codes = [0, 2, 61, 71]  # 晴天, 多雲, 下雨, 下雪
-    desc_map = {0: "Sunny", 2: "Cloudy", 61: "Rainy", 71: "Snowy"}
-
-
-    def simulate_weather_change():
-        code = random.choice(test_codes)
-        mock_data = {
-            "city": "Toyama",
-            "condition_desc": desc_map[code],
-            "current": {"temp": random.randint(5, 30), "humidity": random.randint(40, 90), "code": code},
-            "daily": {"max": [random.randint(20, 30)], "min": [random.randint(5, 15)]},
-            "error": None
-        }
-        window.update_ui(mock_data)
-
-
-    timer = QTimer()
-    timer.timeout.connect(simulate_weather_change)
-    timer.start(2000)
-
-    simulate_weather_change()
-
-    sys.exit(app.exec())

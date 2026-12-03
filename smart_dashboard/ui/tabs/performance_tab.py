@@ -1,21 +1,8 @@
-import sys
-import os
-import logging
 import platform
-from PyQt6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QLabel, QFrame
-from PyQt6.QtGui import QPainter, QColor, QPen, QFont
-from PyQt6.QtCore import Qt, QRectF
 
-# Dynamically add the project root to sys.path so we can import config.py
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-if BASE_DIR not in sys.path:
-    sys.path.append(BASE_DIR)
-
-import config
-
-# Configure the global logger based on config.py
-LOG_LEVEL = logging.INFO if getattr(config, 'DEBUG', 0) == 1 else logging.WARNING
-logging.basicConfig(level=LOG_LEVEL, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+from PyQt6.QtCore import QRectF, Qt
+from PyQt6.QtGui import QColor, QFont, QPainter, QPen
+from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 
 class CustomGauge(QWidget):
@@ -25,7 +12,7 @@ class CustomGauge(QWidget):
 
     def __init__(self, title="GAUGE"):
         super().__init__()
-        self.setFixedSize(350, 350)
+        self.setFixedSize(310, 310)
         self.title = title
         self.value = 0.0
         self.info_text = "N/A"
@@ -44,13 +31,17 @@ class CustomGauge(QWidget):
         # 1. Draw Background Track (Dark Gray)
         start_angle = 225 * 16
         span_angle = -270 * 16
-        pen_bg = QPen(QColor("#2A2A2A"), 20, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        pen_bg = QPen(
+            QColor("#2A2A2A"), 20, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap
+        )
         painter.setPen(pen_bg)
         painter.drawArc(rect, start_angle, span_angle)
 
         # 2. Draw Value Arc (White/Light Gray)
         val_span_angle = int(-270 * (self.value / 100.0) * 16)
-        pen_val = QPen(QColor("#E0E0E0"), 20, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        pen_val = QPen(
+            QColor("#E0E0E0"), 20, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap
+        )
         painter.setPen(pen_val)
         painter.drawArc(rect, start_angle, val_span_angle)
 
@@ -59,18 +50,28 @@ class CustomGauge(QWidget):
         painter.setPen(QColor("#888888"))
         painter.setFont(QFont("Arial", 20, QFont.Weight.Bold))
         title_rect = QRectF(rect.x(), rect.y() + 60, rect.width(), 40)
-        painter.drawText(title_rect, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, self.title)
+        painter.drawText(
+            title_rect,
+            Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
+            self.title,
+        )
 
         # Main Percentage Value
         painter.setPen(QColor("#FFFFFF"))
         painter.setFont(QFont("Arial", 52, QFont.Weight.Bold))
-        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, f"{int(self.value)}%")
+        painter.drawText(
+            self.rect(), Qt.AlignmentFlag.AlignCenter, f"{int(self.value)}%"
+        )
 
         # Additional Info
         painter.setPen(QColor("#AAAAAA"))
         painter.setFont(QFont("Arial", 18, QFont.Weight.Medium))
         info_rect = QRectF(rect.x(), rect.bottom() - 80, rect.width(), 40)
-        painter.drawText(info_rect, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom, self.info_text)
+        painter.drawText(
+            info_rect,
+            Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom,
+            self.info_text,
+        )
 
         painter.end()
 
@@ -78,21 +79,19 @@ class CustomGauge(QWidget):
 class PerformanceTab(QWidget):
     def __init__(self):
         super().__init__()
-        self.logger = logging.getLogger("PerformanceTab")
-
-        if getattr(config, 'DEBUG', 0) == 1:
-            self.logger.info("Initializing PerformanceTab UI components...")
 
         self._setup_ui()
 
     def _setup_ui(self):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet("PerformanceTab { background-color: #121212; border-radius: 20px; } QLabel { background: transparent; }")
+        self.setStyleSheet(
+            "PerformanceTab { background-color: #121212; border-radius: 20px; } QLabel { background: transparent; }"
+        )
 
         main_layout = QHBoxLayout(self)
 
-        main_layout.setContentsMargins(15, 80, 50, 20)
-        main_layout.setSpacing(50)
+        main_layout.setContentsMargins(20, 20, 20, 20)
+        main_layout.setSpacing(25)
 
         # --- Left: CPU Gauge ---
         self.cpu_gauge = CustomGauge(title="CPU CORE")
@@ -101,11 +100,11 @@ class PerformanceTab(QWidget):
         # --- Center: System Information & Network ---
         center_layout = QVBoxLayout()
         center_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        center_layout.setContentsMargins(30, 0, 0, 0)
+        center_layout.setContentsMargins(0, 0, 0, 0)
 
         # 1. System Specifications Block
         sys_info_layout = QVBoxLayout()
-        sys_info_layout.setSpacing(15)
+        sys_info_layout.setSpacing(10)
 
         header_label = QLabel("SYSTEM INFORMATION")
         header_label.setFont(QFont("Arial", 14, QFont.Weight.Bold))
@@ -121,11 +120,11 @@ class PerformanceTab(QWidget):
 
         self.sys_labels = {}
         specs = [
-            ("MODEL", "Raspberry Pi 4B"),
-            ("CPU", "Cortex-A72 (ARMv8)"),
+            ("MODEL", "—"),
+            ("CPU", platform.machine() or "—"),
             ("OS", f"{platform.system()} {platform.release()}"),
             ("IP", "127.0.0.1"),
-            ("DISK", "0.0 GB / 0.0 GB")
+            ("DISK", "0.0 GB / 0.0 GB"),
         ]
 
         for key, default_val in specs:
@@ -138,7 +137,9 @@ class PerformanceTab(QWidget):
             v_lbl = QLabel(default_val)
             v_lbl.setFont(QFont("Arial", 14, QFont.Weight.Medium))
             v_lbl.setStyleSheet("color: #E0E0E0;")
-            v_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            v_lbl.setAlignment(
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+            )
 
             row.addWidget(k_lbl)
             row.addWidget(v_lbl)
@@ -188,9 +189,12 @@ class PerformanceTab(QWidget):
 
     def update_ui(self, stats: dict):
         cpu_usage = stats.get("cpu_usage_percent", 0.0)
-        cpu_temp = stats.get("cpu_temp_c", 0.0)
-        cpu_freq = stats.get("cpu_freq_mhz", 0.0) / 1000.0
-        cpu_info = f"{cpu_temp} °C  |  {cpu_freq:.1f} GHz"
+        temp = stats.get("cpu_temp_c")
+        freq = stats.get("cpu_freq_mhz")
+        temp_label = f"{temp:.1f} °C" if temp is not None else "— °C"
+        freq_label = f"{freq / 1000:.1f} GHz" if freq is not None else "— GHz"
+        cpu_info = f"{temp_label}  |  {freq_label}"
+        self.sys_labels["MODEL"].setText(stats.get("model", "Local system"))
         self.cpu_gauge.update_value(cpu_usage, cpu_info)
 
         mem_usage = stats.get("mem_usage_percent", 0.0)
@@ -203,43 +207,9 @@ class PerformanceTab(QWidget):
         self.rx_label.setText(f"{stats.get('net_rx_kbps', 0.0):.1f}")
 
         if "disk_used_gb" in stats and "disk_total_gb" in stats:
-            self.sys_labels["DISK"].setText(f"{stats['disk_used_gb']:.1f} GB / {stats['disk_total_gb']:.1f} GB")
+            self.sys_labels["DISK"].setText(
+                f"{stats['disk_used_gb']:.1f} GB / {stats['disk_total_gb']:.1f} GB"
+            )
 
         if "ip_address" in stats:
             self.sys_labels["IP"].setText(stats["ip_address"])
-
-
-# --- Unit Test Block ---
-if __name__ == "__main__":
-    from PyQt6.QtWidgets import QApplication
-    from PyQt6.QtCore import QTimer
-    import random
-
-    app = QApplication(sys.path)
-    window = PerformanceTab()
-    window.resize(1150, 480)
-    window.show()
-
-
-    def simulate_data():
-        dummy_stats = {
-            "cpu_usage_percent": random.uniform(20.0, 85.0),
-            "cpu_temp_c": round(random.uniform(40.0, 65.0), 1),
-            "cpu_freq_mhz": random.choice([1500, 1800, 2400]),
-            "mem_usage_percent": random.uniform(40.0, 60.0),
-            "mem_used_gb": random.uniform(2.5, 4.5),
-            "mem_total_gb": 8.0,
-            "disk_used_gb": 12.4,
-            "disk_total_gb": 32.0,
-            "net_tx_kbps": random.uniform(10.0, 150.0),
-            "net_rx_kbps": random.uniform(50.0, 800.0),
-            "ip_address": "192.168.1.105"
-        }
-        window.update_ui(dummy_stats)
-
-
-    timer = QTimer()
-    timer.timeout.connect(simulate_data)
-    timer.start(1000)
-
-    sys.exit(app.exec())
