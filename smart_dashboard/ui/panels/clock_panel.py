@@ -1,30 +1,10 @@
-import sys
-import os
 import logging
-import config
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel
-from PyQt6.QtCore import QTimer, QDateTime, Qt, QThread, pyqtSignal, QVariantAnimation, QRect, QRectF
-from PyQt6.QtGui import QFont, QPixmap, QPainter, QPainterPath, QColor, QPen
 
-# Dynamically add the project root to sys.path
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-if BASE_DIR not in sys.path:
-    sys.path.append(BASE_DIR)
+from PyQt6.QtCore import QDateTime, QRect, QRectF, Qt, QTimer, QVariantAnimation
+from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
-from backend.weather_client import WeatherClient
-
-
-class WeatherWorker(QThread):
-    weather_updated = pyqtSignal(dict)
-
-    def __init__(self):
-        super().__init__()
-        self.client = WeatherClient()
-
-    def run(self):
-        data = self.client.fetch_current_weather()
-        data['icon'] = self.client.get_weather_icon(data.get('weather_code', -1))
-        self.weather_updated.emit(data)
+from smart_dashboard import config
 
 
 class FlipDigit(QWidget):
@@ -134,21 +114,12 @@ class ClockPanel(QWidget):
         self.clock_timer.timeout.connect(self._update_clock)
         self.clock_timer.start(1000)
 
-        self.weather_worker = WeatherWorker()
-        self.weather_worker.weather_updated.connect(self._update_weather_ui)
-
-        self.weather_timer = QTimer(self)
-        self.weather_timer.timeout.connect(self.weather_worker.start)
-        self.weather_timer.start(900000)
-
-        self.weather_worker.start()
+        self._update_clock()
 
     def _load_background_image(self):
-        if getattr(config, 'SET_BACKGROUND_IMAGE', 0) == 1:
-            img_name = getattr(config, 'BACKGROUND_IMAGE_PATH', 'assets/clock_bg.png')
-            img_path = os.path.join(BASE_DIR, img_name)
-
-            pixmap = QPixmap(img_path)
+        if config.SET_BACKGROUND_IMAGE:
+            img_path = config.BACKGROUND_IMAGE_PATH
+            pixmap = QPixmap(str(img_path))
             if not pixmap.isNull():
                 self.raw_bg_pixmap = pixmap
             else:
@@ -160,7 +131,7 @@ class ClockPanel(QWidget):
             self.cached_bg_pixmap = self.raw_bg_pixmap.scaled(
                 self.size(),
                 Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                Qt.TransformationMode.SmoothTransformation
+                Qt.TransformationMode.SmoothTransformation,
             )
 
     def _setup_ui(self):
@@ -204,15 +175,20 @@ class ClockPanel(QWidget):
         self.date_label = QLabel(current.toString("ddd, MMM d"))
         self.date_label.setFont(QFont("Arial", 22, QFont.Weight.Bold))
         self.date_label.setStyleSheet("color: #E0E0E0;")
-        bottom_layout.addWidget(self.date_label, alignment=Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft)
+        bottom_layout.addWidget(
+            self.date_label,
+            alignment=Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft,
+        )
 
         bottom_layout.addStretch(1)
 
         self.weather_label = QLabel("Locating... ☁️ --°C")
         self.weather_label.setFont(QFont("Arial", 22, QFont.Weight.Bold))
         self.weather_label.setStyleSheet("color: #E0E0E0;")
-        bottom_layout.addWidget(self.weather_label,
-                                alignment=Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight)
+        bottom_layout.addWidget(
+            self.weather_label,
+            alignment=Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight,
+        )
 
         main_layout.addLayout(bottom_layout)
 
@@ -224,11 +200,19 @@ class ClockPanel(QWidget):
         path.addRoundedRect(QRectF(self.rect()), 20, 20)
         painter.setClipPath(path)
 
-        if getattr(config, 'SET_BACKGROUND_IMAGE', 0) == 1 and self.cached_bg_pixmap:
+        if config.SET_BACKGROUND_IMAGE and self.cached_bg_pixmap:
             x_offset = (self.cached_bg_pixmap.width() - self.width()) // 2
             y_offset = (self.cached_bg_pixmap.height() - self.height()) // 2
 
-            painter.drawPixmap(0, 0, self.cached_bg_pixmap, x_offset, y_offset, self.width(), self.height())
+            painter.drawPixmap(
+                0,
+                0,
+                self.cached_bg_pixmap,
+                x_offset,
+                y_offset,
+                self.width(),
+                self.height(),
+            )
 
             painter.fillPath(path, QColor(0, 0, 0, 0))
         else:
@@ -241,23 +225,12 @@ class ClockPanel(QWidget):
         self.second_card.set_text(current.toString("ss"))
         self.date_label.setText(current.toString("ddd, MMM d"))
 
-    def _update_weather_ui(self, data):
+    def update_weather(self, data):
         if data.get("error"):
-            self.logger.warning(f"Weather update failed: {data['error']}")
-            self.weather_label.setText("Offline ☁️ --°C")
+            self.weather_label.setText("Weather unavailable ☁️ --°C")
             return
 
-        temp = data.get("temp", "--")
-        icon = data.get("icon", "☁️")
-        city = data.get("city", "Unknown")
-        self.weather_label.setText(f"{city}  {icon} {temp}°C")
-
-
-if __name__ == "__main__":
-    from PyQt6.QtWidgets import QApplication
-
-    app = QApplication(sys.path)
-    window = ClockPanel()
-    window.resize(770, 480)
-    window.show()
-    sys.exit(app.exec())
+        current = data["current"]
+        temperature = current["temp"]
+        temp = f"{temperature:.0f}" if temperature is not None else "--"
+        self.weather_label.setText(f"{data['city']}  {current['icon']} {temp}°C")

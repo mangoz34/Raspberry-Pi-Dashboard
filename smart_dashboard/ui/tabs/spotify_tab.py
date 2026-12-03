@@ -1,19 +1,18 @@
-import sys
-import os
 import logging
-from PyQt6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QLabel, QProgressBar
-from PyQt6.QtGui import QPixmap, QFont, QPainter, QPainterPath
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QUrl, QEvent, QPoint
+
+from PyQt6.QtCore import QEvent, Qt, QTimer, QUrl, pyqtSignal
+from PyQt6.QtGui import QFont, QPainter, QPainterPath, QPixmap
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkRequest
+from PyQt6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QProgressBar,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-if BASE_DIR not in sys.path:
-    sys.path.append(BASE_DIR)
-
-import config
-
-LOG_LEVEL = logging.INFO if getattr(config, 'DEBUG', 0) == 1 else logging.WARNING
-logging.basicConfig(level=LOG_LEVEL, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+from smart_dashboard.config import ASSETS_DIR
 
 
 class SpotifyTab(QWidget):
@@ -26,6 +25,8 @@ class SpotifyTab(QWidget):
         super().__init__()
         self.logger = logging.getLogger("SpotifyTab")
         self.current_cover_url = ""
+        self.cover_request = None
+        self.has_playback = False
 
         self.current_progress_ms = 0
         self.current_duration_ms = 0
@@ -44,16 +45,19 @@ class SpotifyTab(QWidget):
     def _setup_ui(self):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(
-            "SpotifyTab { background-color: #121212; border-radius: 20px; } QLabel { background: transparent; }")
+            "SpotifyTab { background-color: #121212; border-radius: 20px; } QLabel { background: transparent; }"
+        )
 
         main_layout = QHBoxLayout(self)
-        main_layout.setContentsMargins(40, 20, 40, 40)
-        main_layout.setSpacing(50)
+        main_layout.setContentsMargins(35, 20, 35, 20)
+        main_layout.setSpacing(30)
 
         # --- Left Side: Album Cover (Smart Touch Zone) ---
         self.cover_label = QLabel(self)
-        self.cover_label.setFixedSize(400, 400)
-        self.cover_label.setStyleSheet("background-color: #282828; border-radius: 20px;")
+        self.cover_label.setFixedSize(365, 365)
+        self.cover_label.setStyleSheet(
+            "background-color: #282828; border-radius: 20px;"
+        )
         self.cover_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.cover_label.setText("No Cover")
 
@@ -69,6 +73,9 @@ class SpotifyTab(QWidget):
         self.track_label.setFont(QFont("Arial", 48, QFont.Weight.Bold))
         self.track_label.setStyleSheet("color: white;")
         self.track_label.setWordWrap(True)
+        self.track_label.setSizePolicy(
+            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
+        )
         right_layout.addWidget(self.track_label)
 
         right_layout.addSpacing(20)
@@ -76,9 +83,13 @@ class SpotifyTab(QWidget):
         self.artist_label = QLabel("Artist\n\nAlbum", self)
         self.artist_label.setFont(QFont("Arial", 24))
         self.artist_label.setStyleSheet("color: #B3B3B3; line-height: 1.0;")
+        self.artist_label.setWordWrap(True)
+        self.artist_label.setSizePolicy(
+            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
+        )
         right_layout.addWidget(self.artist_label)
 
-        right_layout.addSpacing(60)
+        right_layout.addSpacing(24)
 
         self.progress_bar = QProgressBar(self)
         self.progress_bar.setFixedHeight(10)
@@ -101,23 +112,26 @@ class SpotifyTab(QWidget):
         self.time_label.setAlignment(Qt.AlignmentFlag.AlignRight)
         right_layout.addWidget(self.time_label)
 
-        main_layout.addLayout(right_layout)
+        main_layout.addLayout(right_layout, 1)
         self.logo_label = QLabel(self)
 
-        logo_path = os.path.join(BASE_DIR, "assets", "spotify_logo.png")
+        logo_path = str(ASSETS_DIR / "spotify_logo.png")
         logo_pixmap = QPixmap(logo_path)
 
         if not logo_pixmap.isNull():
             scaled_logo = logo_pixmap.scaled(
-                50, 50,
+                50,
+                50,
                 Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation
+                Qt.TransformationMode.SmoothTransformation,
             )
             self.logo_label.setPixmap(scaled_logo)
         else:
-            self.logger.warning(f"找不到 Spotify Logo 圖片: {logo_path}")
+            self.logger.warning("Spotify logo unavailable: %s", logo_path)
             self.logo_label.setText("Spotify")
-            self.logo_label.setStyleSheet("color: #1DB954; font-weight: bold; font-size: 24px;")
+            self.logo_label.setStyleSheet(
+                "color: #1DB954; font-weight: bold; font-size: 24px;"
+            )
 
         self.logo_label.adjustSize()
 
@@ -125,7 +139,7 @@ class SpotifyTab(QWidget):
         super().resizeEvent(event)
         # 🎯 鎖定在右上角：X 座標 = 總寬度 - Logo寬度 - 右邊距(40)
         # Y 座標 = 上邊距(30)
-        if hasattr(self, 'logo_label'):
+        if hasattr(self, "logo_label"):
             x_pos = self.width() - self.logo_label.width() - 40
             y_pos = 30
             self.logo_label.move(x_pos, y_pos)
@@ -133,30 +147,21 @@ class SpotifyTab(QWidget):
     def eventFilter(self, source, event):
         if source == self.cover_label:
             if event.type() == QEvent.Type.MouseButtonPress:
-                self.touch_start_pos = event.pos()
-                return True
+                if self.has_playback:
+                    self.touch_start_pos = event.position()
+                    return True
 
-            elif event.type() == QEvent.Type.MouseButtonRelease and self.touch_start_pos is not None:
-                diff_x = event.pos().x() - self.touch_start_pos.x()
-                diff_y = event.pos().y() - self.touch_start_pos.y()
-
-                if abs(diff_x) > 50:
-                    if diff_x > 0:
-                        self.logger.info("Swipe Right on Cover -> Next Track")
-                        self.prev_track.emit()  # 右滑下一首
+            elif (
+                event.type() == QEvent.Type.MouseButtonRelease
+                and self.touch_start_pos is not None
+            ):
+                delta = event.position() - self.touch_start_pos
+                if abs(delta.x()) > 50 and abs(delta.x()) > abs(delta.y()):
+                    if delta.x() > 0:
+                        self.prev_track.emit()
                     else:
-                        self.logger.info("Swipe Left on Cover -> Prev Track")
                         self.next_track.emit()
-
-                elif abs(diff_x) < 10 and abs(diff_y) < 10:
-                    self.logger.info("Tapped on Cover -> Toggle Playback")
-
-                    self.is_playing = not self.is_playing
-                    if self.is_playing:
-                        self.progress_timer.start(1000)
-                    else:
-                        self.progress_timer.stop()
-
+                elif abs(delta.x()) < 10 and abs(delta.y()) < 10:
                     self.toggle_playback.emit()
 
                 self.touch_start_pos = None
@@ -169,33 +174,40 @@ class SpotifyTab(QWidget):
             self.current_progress_ms += 1000
             if self.current_progress_ms >= self.current_duration_ms:
                 self.current_progress_ms = self.current_duration_ms
-                self.is_playing = False
                 self.progress_timer.stop()
-                self.logger.info("Track ended locally. Requesting immediate update...")
                 self.track_ended.emit()
             self._update_progress_bar_ui()
 
     def _update_progress_bar_ui(self):
-        if self.current_duration_ms > 0:
-            self.progress_bar.setMaximum(self.current_duration_ms)
-            self.progress_bar.setValue(self.current_progress_ms)
-
-            cur_min, cur_sec = divmod(self.current_progress_ms // 1000, 60)
-            dur_min, dur_sec = divmod(self.current_duration_ms // 1000, 60)
-            self.time_label.setText(f"{cur_min}:{cur_sec:02d} / {dur_min}:{dur_sec:02d}")
+        self.progress_bar.setRange(0, max(1, self.current_duration_ms))
+        self.progress_bar.setValue(self.current_progress_ms)
+        cur_min, cur_sec = divmod(self.current_progress_ms // 1000, 60)
+        dur_min, dur_sec = divmod(self.current_duration_ms // 1000, 60)
+        self.time_label.setText(f"{cur_min}:{cur_sec:02d} / {dur_min}:{dur_sec:02d}")
 
     def update_ui(self, data: dict):
-        if "error" in data and data["error"]:
-            self.track_label.setText("Spotify Offline")
-            self.artist_label.setText(data["error"])
+        self.setToolTip(data.get("command_error", ""))
+        self.has_playback = not (data.get("error") or data.get("idle"))
+        if not self.has_playback:
+            self.track_label.setText(
+                "Spotify unavailable" if data.get("error") else "Nothing playing"
+            )
+            self.artist_label.setText(
+                data.get("command_error")
+                or data.get("error")
+                or "Start playback in Spotify."
+            )
             self.is_playing = False
             self.progress_timer.stop()
+            self.current_duration_ms = self.current_progress_ms = 0
+            self._update_progress_bar_ui()
+            self._set_cover("")
             return
 
         self.track_label.setText(data.get("track_name", "Unknown Track"))
         artist = data.get("artist_name", "Unknown Artist")
         album = data.get("album_name", "Unknown Album")
-        self.artist_label.setText(f"{artist}\n\n{album}")
+        self.artist_label.setText(data.get("command_error") or f"{artist}\n\n{album}")
 
         self.is_playing = data.get("is_playing", False)
         self.current_progress_ms = data.get("progress_ms", 0)
@@ -203,19 +215,26 @@ class SpotifyTab(QWidget):
 
         self._update_progress_bar_ui()
 
-        if self.is_playing and not self.progress_timer.isActive():
+        if self.is_playing and self.current_progress_ms < self.current_duration_ms:
             self.progress_timer.start(1000)
-        elif not self.is_playing:
+        else:
             self.progress_timer.stop()
 
-        new_url = data.get("cover_url", "")
-        if new_url and new_url != self.current_cover_url:
-            self._load_image_from_url(new_url)
-            self.current_cover_url = new_url
+        self._set_cover(data.get("cover_url", ""))
 
-    def _load_image_from_url(self, url: str):
+    def _set_cover(self, url):
+        if url == self.current_cover_url:
+            return
+        previous_reply = self.cover_request
+        self.cover_request = None
+        self.current_cover_url = url
+        if previous_reply is not None:
+            previous_reply.abort()
+        self.cover_label.setText("No Cover")
         if url:
-            self.network_manager.get(QNetworkRequest(QUrl(url)))
+            request = QNetworkRequest(QUrl(url))
+            request.setTransferTimeout(5000)
+            self.cover_request = self.network_manager.get(request)
 
     def _get_rounded_pixmap(self, pixmap: QPixmap, radius: int = 15) -> QPixmap:
         rounded = QPixmap(pixmap.size())
@@ -230,36 +249,18 @@ class SpotifyTab(QWidget):
         return rounded
 
     def _on_image_downloaded(self, reply):
-        if reply.error() == reply.NetworkError.NoError:
-            data = reply.readAll()
+        if reply is self.cover_request:
+            self.cover_request = None
             pixmap = QPixmap()
-            pixmap.loadFromData(data)
-            scaled_pixmap = pixmap.scaled(400, 400, Qt.AspectRatioMode.KeepAspectRatio,
-                                          Qt.TransformationMode.SmoothTransformation)
-            rounded_pixmap = self._get_rounded_pixmap(scaled_pixmap, 15)
-            self.cover_label.setPixmap(rounded_pixmap)
+            if reply.error() == reply.NetworkError.NoError and pixmap.loadFromData(
+                reply.readAll()
+            ):
+                scaled = pixmap.scaled(
+                    self.cover_label.size(),
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                self.cover_label.setPixmap(self._get_rounded_pixmap(scaled))
+            else:
+                self.current_cover_url = ""
         reply.deleteLater()
-
-
-# --- Unit Test Block ---
-if __name__ == "__main__":
-    from PyQt6.QtWidgets import QApplication
-
-    app = QApplication(sys.path)
-    window = SpotifyTab()
-    window.resize(1150, 480)
-    window.show()
-
-    dummy_data = {
-        "track_name": "Bohemian Rhapsody",
-        "artist_name": "Queen",
-        "album_name": "A Night at the Opera",
-        "cover_url": "https://i.scdn.co/image/ab67616d0000b273e8b066f70c206551210d902b",
-        "progress_ms": 150000,
-        "duration_ms": 354000,
-        "is_playing": True,
-        "error": None
-    }
-
-    window.update_ui(dummy_data)
-    sys.exit(app.exec())

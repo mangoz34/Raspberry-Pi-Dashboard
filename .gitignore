@@ -1,24 +1,14 @@
-# Python
 __pycache__/
 *.py[cod]
-*$py.class
-.cache/
-
-# PyCharm / IntelliJ Config
+.venv/
+dashboard_env/
+.ruff_cache/
+.coverage
 .idea/
 *.iml
-.cache
-./backend/.cache
-
-# MacOS Dump
 .DS_Store
 Thumbs.db
-
-# Virtual Env
-.venv
-dashboard_env/
 .env
-
-# Private Files
-# config.py
 __secret_key__
+.cache
+.cache-*
